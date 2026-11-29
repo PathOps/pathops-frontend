@@ -504,7 +504,8 @@ describe("Live updates", () => {
 
 describe("Live environment state", () => {
   const deploying = { ...f.deployment, status: "IN_PROGRESS", completedAt: null, durationSeconds: null, startedAt: new Date(Date.now() - 30_000).toISOString() };
-  const done = { ...f.deployment, completedAt: new Date().toISOString() };
+  const now = new Date().toISOString();
+  const done = { ...f.deployment, completedAt: now, reconciledAt: now };
   const overview = (last: unknown, current: unknown) => ({
     ...f.overview,
     sections: [...f.overview.sections, "preflight", "deployments"],

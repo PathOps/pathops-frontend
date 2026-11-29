@@ -98,6 +98,32 @@ export function Head12({ revision, head12 }: { revision: string; head12?: string
   return <code title={revision}>{head12 ?? revision.slice(0, 12)}</code>;
 }
 
+// operationName is a Delivery's operation from its trigger (Decisions 0070,
+// 0071): "Deliver" (MANUAL_DELIVER) or "Reconcile preflight"
+// (MANUAL_RECONCILE).
+export function operationName(trigger: string): string {
+  if (trigger === "MANUAL_RECONCILE") return "Reconcile preflight";
+  if (trigger === "MANUAL_DELIVER") return "Deliver";
+  return humanize(trigger);
+}
+
+// Revision is the commit a Delivery or Deployment is about: a delivery's
+// Source commit (HEAD12), or a reconciliation's GitOps commit, labeled as
+// such ("GitOps" and its first 12 characters).
+export function Revision({ trigger, source, head12, gitops }: { trigger: string; source: string; head12?: string; gitops?: string }) {
+  if (trigger === "MANUAL_RECONCILE") {
+    return gitops ? (
+      <>
+        <span className="muted">GitOps </span>
+        <Head12 revision={gitops} />
+      </>
+    ) : (
+      <span className="muted">—</span>
+    );
+  }
+  return source ? <Head12 revision={source} head12={head12} /> : <span className="muted">—</span>;
+}
+
 // Short is a long identifier (a digest) shortened, whole on hover.
 export function Short({ text }: { text: string }) {
   const short = text.length > 24 ? `${text.slice(0, 11)}…${text.slice(-4)}` : text;

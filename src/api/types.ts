@@ -39,10 +39,17 @@ export interface Failure {
   message?: string;
 }
 
-// DeploymentRef is a Deployment (Decisions 0064, 0066): one image applied to
-// one environment, numbered within the Application. Its status, times and
-// failure are its step's; gitopsCommit is the GitOps commit its update
-// produced (G); tests is its Validation's (null: none yet).
+// DeploymentRef is a Deployment (Decisions 0064, 0066, 0071): one GitOps
+// desired state applied to one environment, numbered within the
+// Application. Its status, times and failure are its step's. trigger is its
+// Delivery's: MANUAL_DELIVER deploys a Build (sourceRevision, image: the
+// image built; gitopsCommit: the GitOps commit its update produced, G);
+// MANUAL_RECONCILE reconciles a GitOps commit, with no Build (image null,
+// sourceRevision ""). targetRevision is the GitOps commit its
+// reconciliation targets; reconciledImage the image app that commit
+// declares, set only once that reconciliation succeeded and only when it
+// could be read: what Flux was asked to run, not what Pods run. tests is
+// its Validation's (null: none yet).
 export interface DeploymentRef {
   id: string;
   number: number;
@@ -50,11 +57,16 @@ export interface DeploymentRef {
   status: string;
   deliveryRunId: string;
   deliveryNumber: number;
+  trigger: string;
   sourceRevision: string;
   head12: string;
   image: Image | null;
   imageReference: string;
   gitopsCommit?: string;
+  targetRevision?: string;
+  reconcileStatus?: string;
+  reconciledAt: Iso | null;
+  reconciledImage?: string;
   tests: { passed: number; total: number } | null;
   failure: Failure | null;
   startedAt: Iso;
@@ -62,8 +74,10 @@ export interface DeploymentRef {
   durationSeconds: number | null;
 }
 
-// EnvironmentSummary is an environment's page: its last Deployment and the
-// last successful one (what runs there now).
+// EnvironmentSummary is an environment's page: its last Deployment
+// (whatever its status) and current, the Deployment of its last successful
+// reconciliation (its reconciledImage is the last successfully reconciled
+// image; a later failed or cancelled Deployment does not change it).
 // route is the Application's default Route in this environment (Decision
 // 0067): its canonical URL is where the deployed app answers ("Open App");
 // null when the Cell names no Routes.
@@ -123,7 +137,7 @@ export interface DeploymentStep {
   failure: Failure | null;
   gitopsUpdate?: GitOpsUpdate;
   // number is its #N within the Application (its own sequence).
-  reconciliation?: { number: number; targetRevision: string };
+  reconciliation?: { number: number; targetRevision: string; imageReference?: string };
   execution: ExecutionSummary | null;
 }
 
@@ -267,8 +281,11 @@ export interface DeliverySummary {
   // cancellation is who cancelled it and when: PathOps' decision, not a
   // confirmation that the engine stopped.
   cancellation: { by: Actor; at: Iso | null } | null;
+  // A delivery's Source commit, or a reconciliation's (trigger
+  // MANUAL_RECONCILE) GitOps target: one or the other.
   sourceRevision: string;
   head12: string;
+  gitopsRevision?: string;
   status: string;
   createdAt: Iso;
   startedAt: Iso | null;
@@ -386,6 +403,10 @@ export interface FluxObject {
   artifactRevision?: string;
   lastAttemptedRevision?: string;
   lastAppliedRevision?: string;
+  // A GitRepository's spec.ref.commit (the commit PathOps selected); a
+  // Kustomization's last handled reconciliation request.
+  selectedRevision?: string;
+  lastHandledReconcileAt?: string;
   ready: { status: string; reason?: string; message?: string } | null;
   observedAt: Iso;
 }
@@ -402,6 +423,12 @@ export interface FluxExecution {
   observedAt: Iso | null;
   namespace: string;
   baselineRevision?: string;
+  // This Execution's reconciliation request (reconcile.fluxcd.io/requestedAt),
+  // when the selection was sent and the GitRepository generation that
+  // selects the target (Decision 0071).
+  reconcileToken?: string;
+  selectionRequestedAt?: Iso | null;
+  selectedGeneration?: number | null;
   gitRepository: FluxObject | null;
   kustomization: FluxObject | null;
 }

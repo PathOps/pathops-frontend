@@ -343,7 +343,7 @@ describe("Delivery run", () => {
     const facts = await screen.findByRole("rowheader", { name: "Cancelled" });
     expect(facts.nextElementSibling).toHaveTextContent("by Alice");
     expect(screen.getByText(/that run's end is not confirmed/)).toBeInTheDocument();
-    expect(screen.getByText("Manual deliver")).toBeInTheDocument();
+    expect(screen.getByText("Deliver")).toBeInTheDocument();
     expect(screen.getByText("requested by Alice")).toBeInTheDocument();
     const t = await tree();
     expect(children(top(t, "Build Application"))).toHaveLength(0);
@@ -892,20 +892,31 @@ describe("Preflight (Decision 0064)", () => {
     [`${app}/overview`]: { ...(withPreflight[`${app}/overview`] as object), preflight },
   });
 
-  it("answers how the environment is now: Status, Commit, Last deployed, Tests; nothing about how it was deployed", async () => {
+  it("answers how the environment is now: Status, its last Deployment, the last successfully reconciled image and commit, Tests", async () => {
     const at = new Date(Date.now() - 2 * 60_000 - 5000).toISOString();
-    const d = { ...dep, completedAt: at };
+    // The image reconciled is the GitOps commit's, not the Build's (Decision 0071).
+    const reconciled = "registry.example.org/team/web:1.4@sha256:" + "e".repeat(64);
+    const d = { ...dep, completedAt: at, reconciledAt: at, reconciledImage: reconciled };
     renderAt(`/applications/${f.appId}/preflight`, fakeApi(withEnv({ environment: "PREFLIGHT", last: d, current: d })));
     const section = await screen.findByRole("region", { name: "Preflight" });
     const facts = within(section).getByRole("table", { name: "Preflight environment" });
-    expect(within(facts).getAllByRole("rowheader").map((h) => h.textContent)).toEqual(["Status", "Commit", "Last deployed", "Tests"]);
+    expect(within(facts).getAllByRole("rowheader").map((h) => h.textContent)).toEqual([
+      "Status",
+      "Last Deployment",
+      "Last successfully reconciled image",
+      "Reconciled commit",
+      "Last reconciled",
+      "Tests",
+    ]);
     expect(within(facts).getByText("Healthy")).toHaveClass("status-ok");
     expect(within(facts).getByText(dep.head12)).toHaveAttribute("title", dep.sourceRevision);
+    expect(within(facts).getByRole("row", { name: /^Last successfully reconciled image/ })).toHaveTextContent("registry.ex…");
+    expect(within(facts).getByRole("row", { name: /^Reconciled commit/ })).toHaveTextContent(`GitOps ${dep.targetRevision!.slice(0, 12)} — Delivery #1 Deliver`);
     expect(within(facts).getByText("2m ago")).toHaveAttribute("dateTime", at);
     expect(within(facts).getByText("Not configured")).toBeInTheDocument();
-    for (const gone of ["Deployment", "Image", "GitOps repository", "Update Task revision", "Started", "Duration", "Source commit"])
-      expect(within(section).queryByText(gone)).not.toBeInTheDocument();
+    // Never the image built: it is not what was reconciled.
     expect(section).not.toHaveTextContent(dep.imageReference);
+    expect(section).toHaveTextContent("it is not read from the running Pods");
     expect(section).not.toHaveTextContent("alice/hello-gitops-preflight");
     // The header: the same state, no Deployment or Delivery number.
     const summary = screen.getByRole("table", { name: "Summary" });
@@ -945,11 +956,31 @@ describe("Preflight (Decision 0064)", () => {
       const link = within(row).getByRole("link", { name: "api-shop-preflight-testing.demo.pathops.io ↗" });
       expect(link).toHaveAttribute("href", url);
       expect(link).toHaveAttribute("target", "_blank");
-      // The Commit is the last Deployment's, the one the state is about.
+      // The last Deployment is the one the state is about.
       if (state === "Deploying") expect(within(facts).getByText("bbbbbbbbbbbb")).toBeInTheDocument();
-      if (state === "Not deployed") expect(within(facts).getAllByText("—")).toHaveLength(2);
+      if (state === "Not deployed") expect(within(facts).getAllByText("—")).toHaveLength(4);
       unmount();
     }
+  });
+
+  it("after a manual reconciliation: its GitOps commit and image, no Build; a later failure keeps the last success and says so", async () => {
+    const r = f.reconciliation;
+    const failed = { ...r, id: "dep-3", number: 3, deliveryNumber: 4, status: "FAILED", reconcileStatus: "FAILED", reconciledImage: undefined,
+      reconciledAt: null, targetRevision: "4".repeat(40) };
+    renderAt(`/applications/${f.appId}/preflight`, fakeApi(withEnv({ environment: "PREFLIGHT", last: failed, current: r })));
+    const section = await screen.findByRole("region", { name: "Preflight" });
+    const facts = within(section).getByRole("table", { name: "Preflight environment" });
+    expect(within(facts).getByRole("row", { name: /^Last Deployment/ })).toHaveTextContent("#3 Reconcile preflight GitOps 444444444444");
+    expect(within(facts).getByRole("row", { name: /^Last successfully reconciled image/ })).toHaveTextContent("registry.ex…");
+    expect(within(facts).getByRole("row", { name: /^Reconciled commit/ })).toHaveTextContent("GitOps 333333333333 — Delivery #3 Reconcile preflight");
+    expect(section).toHaveTextContent("Deployment #3 did not reconcile successfully (failed): what runs now may differ.");
+  });
+
+  it("a successful reconciliation without a readable image shows none, never an earlier one", async () => {
+    const r = { ...f.reconciliation, reconciledImage: undefined };
+    renderAt(`/applications/${f.appId}/preflight`, fakeApi(withEnv({ environment: "PREFLIGHT", last: r, current: r })));
+    const facts = await screen.findByRole("table", { name: "Preflight environment" });
+    expect(within(facts).getByRole("row", { name: /^Last successfully reconciled image/ })).toHaveTextContent("Not available");
   });
 
 });
@@ -1011,6 +1042,10 @@ describe("Deployments", () => {
     sourceRevision: "bbbbbbbbbbbbcccccccccccccccccccccccccccc",
     head12: "bbbbbbbbbbbb",
     gitopsCommit: undefined,
+    targetRevision: "b".repeat(40),
+    reconcileStatus: "FAILED",
+    reconciledAt: null,
+    reconciledImage: undefined,
     failure: { reason: "FLUX_RECONCILIATION_FAILED", message: "Ready=False" },
     startedAt: "2026-11-20T11:00:00Z",
     completedAt: "2026-11-20T11:05:00Z",
@@ -1023,14 +1058,15 @@ describe("Deployments", () => {
   };
   const rows = (region: HTMLElement) => within(region).getAllByRole("row").slice(1);
 
-  it("lists Deployments newest first: # Commit Environment Status Tests Started Duration Delivery", async () => {
+  it("lists Deployments newest first: # Operation, GitOps commit, Environment, Status, Tests, Started, Duration, Delivery", async () => {
     const api = fakeApi({ ...all, [`${app}/deployments`]: { deployments: [failed, f.deployment], nextCursor: null, previousCursor: null } });
     renderAt(`/applications/${f.appId}/deployments`, api);
     const list = await screen.findByRole("region", { name: "Deployments" });
     await waitFor(() => expect(rows(list)).toHaveLength(2));
     expect(within(list).getAllByRole("columnheader").map((h) => h.textContent)).toEqual([
       "#",
-      "Commit",
+      "Operation",
+      "GitOps commit",
       "Environment",
       "Status",
       "Tests",
@@ -1040,7 +1076,8 @@ describe("Deployments", () => {
     ]);
     const [first, second] = rows(list);
     // No Validation yet: Tests is —.
-    expect(within(first).getAllByRole("cell")[4]).toHaveTextContent(/^—$/);
+    expect(within(first).getAllByRole("cell")[5]).toHaveTextContent(/^—$/);
+    expect(within(first).getAllByRole("cell")[1]).toHaveTextContent(/^Deliver$/);
     // As the Tenant CP orders them: #2 (the newest) first.
     expect(within(first).getAllByRole("cell")[0]).toHaveTextContent(/^#2$/);
     expect(within(second).getAllByRole("cell")[0]).toHaveTextContent(/^#1$/);
@@ -1051,18 +1088,18 @@ describe("Deployments", () => {
     );
     // The failed one.
     expect(within(first).getByText("Failed")).toHaveClass("status-error");
-    expect(within(first).getByText("bbbbbbbbbbbb")).toHaveAttribute("title", failed.sourceRevision);
+    expect(within(first).getByText("bbbbbbbbbbbb")).toHaveAttribute("title", failed.targetRevision);
     // The environment is plain words: color is for the status.
     expect(within(first).getByText("Preflight").className).toBe("");
-    expect(within(within(first).getAllByRole("cell")[7]).getByRole("link", { name: "#2" })).toHaveAttribute(
+    expect(within(within(first).getAllByRole("cell")[8]).getByRole("link", { name: "#2" })).toHaveAttribute(
       "href",
       `/applications/${f.appId}/deliveries/run-bad`,
     );
-    expect(within(first).getAllByRole("cell")[6]).toHaveTextContent("5m 00s");
-    // The succeeded one: the 12-character commit, its delivery.
+    expect(within(first).getAllByRole("cell")[7]).toHaveTextContent("5m 00s");
+    // The succeeded one: its GitOps commit (12 characters), its delivery.
     expect(within(second).getByText("Succeeded")).toHaveClass("status-ok");
-    expect(within(second).getByText(f.okRev.slice(0, 12))).toHaveAttribute("title", f.okRev);
-    expect(within(within(second).getAllByRole("cell")[7]).getByRole("link", { name: "#1" })).toHaveAttribute(
+    expect(within(second).getByText(f.gitopsG.slice(0, 12))).toHaveAttribute("title", f.gitopsG);
+    expect(within(within(second).getAllByRole("cell")[8]).getByRole("link", { name: "#1" })).toHaveAttribute(
       "href",
       `/applications/${f.appId}/deliveries/run-ok`,
     );
@@ -1118,7 +1155,13 @@ describe("Images Environment", () => {
   const A = f.digest;
   const B = "sha256:" + "b".repeat(64);
   const imgB = { ...f.images.images[0], digest: B, buildId: "build-2", buildNumber: 2, revision: "bbbbbbbbbbbb" };
-  const onB = { ...f.deployment, id: "dep-2", number: 2, imageReference: `zot-test.example/apps/${f.appId}:bbbbbbbbbbbb@${B}` };
+  const onB = {
+    ...f.deployment,
+    id: "dep-2",
+    number: 2,
+    imageReference: `zot-test.example/apps/${f.appId}:bbbbbbbbbbbb@${B}`,
+    reconciledImage: `zot-test.example/apps/${f.appId}:bbbbbbbbbbbb@${B}`,
+  };
   const tableWith = (preflight: unknown) => ({
     ...all,
     [`${app}/overview`]: { ...f.overview, sections: [...f.overview.sections, "preflight", "deployments"], preflight },
@@ -1180,14 +1223,17 @@ describe("Deployment page", () => {
     expect(within(facts).getAllByRole("rowheader").map((h) => h.textContent)).toEqual([
       "Environment",
       "Status",
+      "Operation",
       "Commit",
-      "Image",
+      "Built image",
+      "Reconciled image",
       "Tests",
       "Delivery",
       "Started",
       "Duration",
       "GitOps commit",
     ]);
+    expect(within(facts).getByRole("row", { name: /^Operation/ })).toHaveTextContent("Deliver");
     expect(within(facts).getByText("Preflight")).toBeInTheDocument();
     expect(within(facts).getByText("Succeeded")).toHaveClass("status-ok");
     expect(within(facts).getByRole("row", { name: /^Tests/ })).toHaveTextContent(/^Tests—$/);
@@ -1222,6 +1268,9 @@ describe("Deployment page", () => {
       status: "FAILED",
       build: null,
       gitopsCommit: undefined,
+      targetRevision: undefined,
+      reconcileStatus: "FAILED",
+      reconciledImage: undefined,
       failure: { reason: "FLUX_RECONCILIATION_FAILED", message: "Ready=False" },
       steps: [f.deploymentDetail.steps[0], { ...f.deploymentDetail.steps[1], status: "FAILED", failure: { reason: "FLUX_RECONCILIATION_FAILED", message: "Ready=False" } }],
     };
@@ -1230,6 +1279,7 @@ describe("Deployment page", () => {
     expect(within(facts).getByText("Failed")).toHaveClass("status-error");
     expect(facts).toHaveTextContent("Flux reconciliation failed: Ready=False");
     expect(facts).toHaveTextContent("not yet");
+    expect(within(facts).getByRole("row", { name: /^Reconciled image/ })).toHaveTextContent("not reconciled");
     expect(within(facts).getAllByRole("link").map((l) => l.getAttribute("href"))).toEqual([`/applications/${f.appId}/deliveries/run-ok`]);
     expect(within(screen.getByRole("table", { name: "Deployment steps" }).querySelectorAll("tbody tr")[1] as HTMLElement).getByText(
       /Flux reconciliation failed/,
@@ -1271,14 +1321,31 @@ describe("Deployment page", () => {
     expect(within(x).getByRole("row", { name: /^Executor/ })).toHaveTextContent("Flux");
     expect(within(within(x).getByRole("row", { name: /^Status/ })).getByText("Succeeded")).toHaveClass("status-ok");
     const flux = screen.getByRole("table", { name: "Flux" });
-    expect(within(flux).getAllByRole("rowheader").map((h) => h.textContent)).toEqual(["Namespace", "Baseline revision", "Last observed"]);
+    expect(within(flux).getAllByRole("rowheader").map((h) => h.textContent)).toEqual([
+      "Namespace",
+      "Baseline revision",
+      "Selection requested",
+      "Selected generation",
+      "Reconciliation request",
+      "Last observed",
+    ]);
     expect(within(within(flux).getByRole("row", { name: /^Baseline revision/ })).getByTitle(f.baseCommit)).toBeInTheDocument();
     const gr = screen.getByRole("table", { name: "GitRepository" });
-    expect(within(gr).getAllByRole("rowheader").map((h) => h.textContent)).toEqual(["Name", "Revision", "Generation", "Ready", "Reason", "Message", "Observed"]);
+    expect(within(gr).getAllByRole("rowheader").map((h) => h.textContent)).toEqual([
+      "Name",
+      "Selected commit",
+      "Revision",
+      "Generation",
+      "Ready",
+      "Reason",
+      "Message",
+      "Observed",
+    ]);
     expect(within(gr).getByTitle(`main@sha1:${f.gitopsG}`)).toHaveTextContent(f.gitopsG.slice(0, 12));
     const ks = screen.getByRole("table", { name: "Kustomization" });
     expect(within(ks).getAllByRole("rowheader").map((h) => h.textContent)).toEqual([
       "Name",
+      "Last handled request",
       "Last attempted",
       "Last applied",
       "Generation",
@@ -1293,6 +1360,23 @@ describe("Deployment page", () => {
     // No combined table, no TaskRuns.
     expect(screen.queryByRole("table", { name: "Flux objects" })).toBeNull();
     expect(screen.queryByRole("region", { name: "TaskRuns" })).toBeNull();
+  });
+
+  it("a reconcile preflight Deployment: no Build, its GitOps commit and reconciled image, its only step Reconcile", async () => {
+    const detail = {
+      ...f.reconciliation,
+      build: null,
+      steps: [{ ...f.deploymentDetail.steps[1], position: 1, reconciliation: { number: 2, targetRevision: f.reconciliation.targetRevision!, imageReference: f.reconciliation.reconciledImage } }],
+    };
+    renderAt(`/applications/${f.appId}/deployments/dep-2`, fakeApi({ ...all, [`${app}/deployments/dep-2`]: detail }));
+    const facts = await screen.findByRole("table", { name: "Deployment" });
+    expect(within(facts).getByRole("row", { name: /^Operation/ })).toHaveTextContent("Reconcile preflight");
+    expect(within(facts).getByRole("row", { name: /^Commit/ })).toHaveTextContent("— (no build)");
+    expect(within(facts).getByRole("row", { name: /^Built image/ })).toHaveTextContent("— (a reconciliation builds nothing)");
+    expect(within(facts).getByRole("row", { name: /^Reconciled image/ })).toHaveTextContent("registry.ex…");
+    expect(facts).not.toHaveTextContent("Build #");
+    const steps = screen.getByRole("table", { name: "Deployment steps" });
+    expect(within(steps).getAllByRole("row").slice(1).map((r) => within(r).getAllByRole("cell")[1].textContent)).toEqual(["Reconcile"]);
   });
 
   it("Reconcile: an object that did not exist, and one never observed", async () => {

@@ -342,11 +342,16 @@ export const deployment: DeploymentRef = {
   status: "SUCCEEDED",
   deliveryRunId: "run-ok",
   deliveryNumber: 1,
+  trigger: "MANUAL_DELIVER",
   sourceRevision: okRev,
   head12: okRev.slice(0, 12),
   image: null,
   imageReference: `zot-test.example/apps/${appId}:${okRev.slice(0, 12)}@${digest}`,
   gitopsCommit: "2222222222222222222222222222222222222222",
+  targetRevision: "2222222222222222222222222222222222222222",
+  reconcileStatus: "SUCCEEDED",
+  reconciledAt: "2026-11-20T10:02:00Z",
+  reconciledImage: `zot-test.example/apps/${appId}:${okRev.slice(0, 12)}@${digest}`,
   tests: null,
   failure: null,
   startedAt: "2026-11-20T10:00:00Z",
@@ -485,3 +490,22 @@ export const deliveryRunning: DeliveryDetail = (() => {
     ],
   };
 })();
+
+// reconciliation is a reconcile preflight Deployment (Decision 0071): no
+// Build, its GitOps commit and the image app that commit declares.
+export const reconciliation: DeploymentRef = {
+  ...deployment,
+  id: "dep-2",
+  number: 2,
+  deliveryRunId: "run-reconcile",
+  deliveryNumber: 3,
+  trigger: "MANUAL_RECONCILE",
+  sourceRevision: "",
+  head12: "",
+  image: null,
+  imageReference: "",
+  gitopsCommit: undefined,
+  targetRevision: "3333333333333333333333333333333333333333",
+  reconciledAt: "2026-11-21T09:01:00Z",
+  reconciledImage: "registry.example.org/team/web:1.4@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+};

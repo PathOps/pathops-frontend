@@ -95,6 +95,13 @@ export function DeploymentStepPage() {
                   <Fact label="Target revision">
                     <FullSha sha={d.reconciliation.targetRevision} />
                   </Fact>
+                  <Fact label="Reconciled image">
+                    {d.reconciliation.imageReference ? (
+                      <code className="wrap">{d.reconciliation.imageReference}</code>
+                    ) : (
+                      <span className="muted">{d.status === "SUCCEEDED" ? "Not available" : "—"}</span>
+                    )}
+                  </Fact>
                 </Facts>
               </>
             )}

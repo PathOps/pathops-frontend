@@ -50,8 +50,9 @@ describe("deriveEnvironmentStatus", () => {
 });
 
 describe("imageEnvironments", () => {
-  const a = dep({ id: "dep-1", imageReference: ref(A) });
-  const b = dep({ id: "dep-2", number: 2, imageReference: ref(B) });
+  // The digest is the reconciled image's (Decision 0071), never the Build's.
+  const a = dep({ id: "dep-1", reconciledImage: ref(A) });
+  const b = dep({ id: "dep-2", number: 2, reconciledImage: ref(B) });
 
   it("— (none) for an image no environment runs now", () => {
     expect(imageEnvironments(A, {})).toEqual([]);
@@ -68,10 +69,15 @@ describe("imageEnvironments", () => {
     const current = { PREFLIGHT: b };
     expect(imageEnvironments(A, current)).toEqual([]);
     expect(imageEnvironments(B, current)).toEqual(["PREFLIGHT"]);
-    expect(a.imageReference).toContain(A);
+    expect(a.reconciledImage).toContain(A);
   });
 
-  it("reads the digest from the Deployment's image when it has one", () => {
-    expect(imageEnvironments(A, { PREFLIGHT: dep({ image: { repository: "r", revision: "t", digest: A, reference: "r:t", pinnedReference: `r@${A}` } }) })).toEqual(["PREFLIGHT"]);
+  it("is the reconciled image's digest, never the Build's: a reconciliation without a recorded image runs none", () => {
+    const built = { repository: "r", revision: "t", digest: A, reference: "r:t", pinnedReference: `r@${A}` };
+    expect(imageEnvironments(A, { PREFLIGHT: dep({ image: built, imageReference: ref(A), reconciledImage: ref(B) }) })).toEqual([]);
+    expect(imageEnvironments(A, { PREFLIGHT: dep({ image: built, imageReference: ref(A), reconciledImage: undefined }) })).toEqual([]);
+    // A reconciliation has no Build: its environment is its reconciled image's.
+    expect(imageEnvironments(f.reconciliation.reconciledImage!.split("@")[1], { PREFLIGHT: f.reconciliation })).toEqual(["PREFLIGHT"]);
+    expect(imageEnvironments(B, { PREFLIGHT: f.reconciliation })).toEqual([]);
   });
 });

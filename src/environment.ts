@@ -56,19 +56,23 @@ export function deriveEnvironmentStatus(
 // The environments in the order the UI names them.
 export const ENVIRONMENTS = ["PREFLIGHT", "PRODUCTION"] as const;
 
-// deploymentDigest is the digest a Deployment applied (repository:tag@digest).
+// deploymentDigest is the digest of the image a Deployment's successful
+// reconciliation declared (its reconciledImage, repository:tag@digest), ""
+// when none was recorded or it has no digest. Never the Build's image: the
+// image built and the image reconciled are different facts (Decision 0071).
 export function deploymentDigest(d: DeploymentRef): string {
-  return d.image?.digest ?? d.imageReference.slice(d.imageReference.lastIndexOf("@") + 1);
+  const ref = d.reconciledImage ?? "";
+  const at = ref.lastIndexOf("@");
+  return at < 0 ? "" : ref.slice(at + 1);
 }
 
-// imageEnvironments are the environments whose current Deployment (what runs
-// there now: its last successful one) applied this digest, in the UI's
-// order. Only the current one counts, never history: an image an environment
-// ran before is in none. A promotion reuses the artifact, so one digest may
-// be in both.
+// imageEnvironments are the environments whose current Deployment (its last
+// successful reconciliation) declared this digest, in the UI's order. Only
+// the current one counts, never history: an image an environment ran before
+// is in none. A promotion reuses the artifact, so one digest may be in both.
 export function imageEnvironments(digest: string, current: Partial<Record<string, DeploymentRef | null>>): string[] {
   return ENVIRONMENTS.filter((e) => {
     const d = current[e];
-    return d != null && deploymentDigest(d) === digest;
+    return d != null && digest !== "" && deploymentDigest(d) === digest;
   });
 }

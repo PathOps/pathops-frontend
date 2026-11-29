@@ -1,6 +1,19 @@
 import type { DeploymentRef, Paged } from "../api/types";
 import { useResource, type Resource } from "../api/useResource";
-import { DeploymentLink, Duration, EnvironmentLabel, Head12, Loaded, Pager, RunLink, Status, Time, usePageCursor, withCursor } from "../components/ui";
+import {
+  DeploymentLink,
+  Duration,
+  EnvironmentLabel,
+  Head12,
+  Loaded,
+  Pager,
+  RunLink,
+  Status,
+  Time,
+  operationName,
+  usePageCursor,
+  withCursor,
+} from "../components/ui";
 import { applicationList } from "../live/topics";
 
 // Deployments: 10 per page, newest first, every environment (Decision 0064
@@ -20,7 +33,10 @@ export function Deployments({ appId }: { appId: string }) {
   return (
     <>
       <h2>Deployments</h2>
-      <p className="muted">Each deployment applies one built image to one environment through GitOps.</p>
+      <p className="muted">
+        Each deployment has Flux reconcile one GitOps commit in one environment: a delivery&apos;s, after its build and GitOps update, or a
+        reconcile preflight&apos;s, as the GitOps repository holds it.
+      </p>
       <Loaded resource={r} empty={(d) => d.deployments.length === 0}>
         {(d) => (
           <div className="scroll">
@@ -28,7 +44,8 @@ export function Deployments({ appId }: { appId: string }) {
               <thead>
                 <tr>
                   <th>#</th>
-                  <th>Commit</th>
+                  <th>Operation</th>
+                  <th>GitOps commit</th>
                   <th>Environment</th>
                   <th>Status</th>
                   <th>Tests</th>
@@ -43,9 +60,8 @@ export function Deployments({ appId }: { appId: string }) {
                     <td>
                       <DeploymentLink appId={appId} id={x.id} number={x.number} />
                     </td>
-                    <td>
-                      <Head12 revision={x.sourceRevision} head12={x.head12} />
-                    </td>
+                    <td>{operationName(x.trigger)}</td>
+                    <td>{x.targetRevision ? <Head12 revision={x.targetRevision} /> : <span className="muted">—</span>}</td>
                     <td>
                       <EnvironmentLabel environment={x.environment} />
                     </td>

@@ -305,8 +305,10 @@ export function FluxReady({ o }: { o: FluxObject | null }) {
 }
 
 // FluxFacts are what is Flux's own of a Flux Execution: where it observed,
-// from which source revision it started (baseline) and when it last saw a
-// change (its status and times are the Execution's).
+// from which source revision it started (baseline), the selection PathOps
+// requested (Decision 0071: when, the GitRepository generation that selects
+// the target and this Execution's reconciliation request) and when it last
+// saw a change (its status and times are the Execution's).
 export function FluxFacts({ x }: { x: FluxExecution }) {
   return (
     <Facts label="Flux">
@@ -316,6 +318,11 @@ export function FluxFacts({ x }: { x: FluxExecution }) {
       <Fact label="Baseline revision">
         <FullSha sha={x.baselineRevision} missing="—" />
       </Fact>
+      <Fact label="Selection requested">
+        <Time at={x.selectionRequestedAt} />
+      </Fact>
+      <Fact label="Selected generation">{x.selectedGeneration ?? <span className="muted">—</span>}</Fact>
+      <Fact label="Reconciliation request">{x.reconcileToken ? <code>{x.reconcileToken}</code> : <span className="muted">—</span>}</Fact>
       <Fact label="Last observed">
         <Time at={x.observedAt} />
       </Fact>
@@ -344,11 +351,19 @@ export function FluxObjectDetail({ kind, o }: { kind: "GitRepository" | "Kustomi
           ) : (
             <>
               {kind === "GitRepository" ? (
-                <Fact label="Revision">
-                  <FluxRevision rev={o.artifactRevision} />
-                </Fact>
+                <>
+                  <Fact label="Selected commit">
+                    <FluxRevision rev={o.selectedRevision} />
+                  </Fact>
+                  <Fact label="Revision">
+                    <FluxRevision rev={o.artifactRevision} />
+                  </Fact>
+                </>
               ) : (
                 <>
+                  <Fact label="Last handled request">
+                    {o.lastHandledReconcileAt ? <code>{o.lastHandledReconcileAt}</code> : <span className="muted">—</span>}
+                  </Fact>
                   <Fact label="Last attempted">
                     <FluxRevision rev={o.lastAttemptedRevision} />
                   </Fact>

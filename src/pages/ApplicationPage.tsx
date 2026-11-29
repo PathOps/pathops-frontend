@@ -40,9 +40,9 @@ const sections: Record<string, Section> = {
   preflight: {
     title: "Preflight",
     planned: true,
-    render: (_id, o) =>
+    render: (id, o) =>
       o.preflight ? (
-        <Preflight env={o.preflight} />
+        <Preflight appId={id} env={o.preflight} />
       ) : (
         <NotYet
           title="Preflight"

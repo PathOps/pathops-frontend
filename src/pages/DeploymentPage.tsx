@@ -16,6 +16,7 @@ import {
   Short,
   Status,
   Time,
+  operationName,
   stepTitle,
 } from "../components/ui";
 import { deployment } from "../live/topics";
@@ -26,7 +27,8 @@ export function stepPath(appId: string, deploymentId: string, type: string): str
   return `/applications/${appId}/deployments/${deploymentId}/steps/${type}`;
 }
 
-// Steps are a Deployment's own steps in order: Update GitOps, Reconcile
+// Steps are a Deployment's own steps in order, those of its plan only: a
+// delivery's Update GitOps and Reconcile, a reconciliation's Reconcile
 // (Validate later). # is the step's position, a link to its page (as # links
 // a Build, a Delivery or a Deployment elsewhere; never the name).
 function Steps({ appId, d }: { appId: string; d: DeploymentDetail }) {
@@ -99,16 +101,26 @@ export function DeploymentPage() {
                   <FailureText failure={d.failure} />
                 </Fact>
               )}
-              <Fact label="Commit">
-                <Copy text={d.sourceRevision} />
-              </Fact>
-              <Fact label="Image">
-                <Short text={d.image?.digest ?? d.imageReference} /> <CopyButton text={d.imageReference} label="image reference" />
-                {d.build && (
+              <Fact label="Operation">{operationName(d.trigger)}</Fact>
+              <Fact label="Commit">{d.sourceRevision ? <Copy text={d.sourceRevision} /> : <span className="muted">— (no build)</span>}</Fact>
+              <Fact label="Built image">
+                {d.build && d.imageReference ? (
                   <>
+                    <Short text={d.image?.digest ?? d.imageReference} /> <CopyButton text={d.imageReference} label="image reference" />
                     {" — Build "}
                     <BuildLink appId={appId} id={d.build.id} number={d.build.number} />
                   </>
+                ) : (
+                  <span className="muted">— (a reconciliation builds nothing)</span>
+                )}
+              </Fact>
+              <Fact label="Reconciled image">
+                {d.reconciledImage ? (
+                  <Copy text={d.reconciledImage}>
+                    <Short text={d.reconciledImage} />
+                  </Copy>
+                ) : (
+                  <span className="muted">{d.reconcileStatus === "SUCCEEDED" ? "Not available" : "not reconciled"}</span>
                 )}
               </Fact>
               <Fact label="Tests">{d.tests ? `${d.tests.passed}/${d.tests.total}` : <span className="muted">—</span>}</Fact>
@@ -122,9 +134,9 @@ export function DeploymentPage() {
                 <Duration seconds={d.durationSeconds} />
               </Fact>
               <Fact label="GitOps commit">
-                {d.gitopsCommit ? (
-                  <Copy text={d.gitopsCommit}>
-                    <Short text={d.gitopsCommit} />
+                {d.targetRevision ? (
+                  <Copy text={d.targetRevision}>
+                    <Short text={d.targetRevision} />
                   </Copy>
                 ) : (
                   <span className="muted">not yet</span>

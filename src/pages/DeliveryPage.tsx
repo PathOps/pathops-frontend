@@ -13,7 +13,21 @@ import { running, useResource, type Resource } from "../api/useResource";
 import { FailureText, FluxReady, FluxRevision, Sha12, TektonStepsTable, executorName, type LogPath } from "../components/execution";
 import { Page } from "../components/Page";
 import { Node, Row, Tree } from "../components/tree";
-import { BuildLink, Copy, DeploymentLink, Duration, EnvironmentLabel, Fact, Facts, Loaded, Status, Time, humanize, seconds, stepTitle } from "../components/ui";
+import {
+  BuildLink,
+  Copy,
+  DeploymentLink,
+  Duration,
+  EnvironmentLabel,
+  Fact,
+  Facts,
+  Loaded,
+  Status,
+  Time,
+  operationName,
+  seconds,
+  stepTitle,
+} from "../components/ui";
 import { resource } from "../live/topics";
 import { AppCrumbs, appPath } from "./BuildPage";
 import { stepPath } from "./DeploymentPage";
@@ -324,6 +338,9 @@ export function DeliveryTree({ appId, run }: { appId: string; run: DeliveryDetai
 }
 
 function Output({ d }: { d: DeliveryDetail }) {
+  // A reconciliation builds nothing: its image is its Deployment's
+  // reconciled image (the Deployment's page), never a Build's.
+  if (d.trigger === "MANUAL_RECONCILE") return <p className="muted">No build: a reconciliation deploys the GitOps commit as it is.</p>;
   const image = d.build?.image ?? null;
   if (image)
     return (
@@ -373,15 +390,21 @@ export function DeliveryPage() {
                   </span>
                 </Fact>
               )}
-              <Fact label="Commit">
-                <Copy text={d.sourceRevision} />
+              <Fact label="Operation">
+                {operationName(d.trigger)} <small className="muted">requested by {d.requestedBy.name || d.requestedBy.subject}</small>
               </Fact>
-              <Fact label="Source">
-                {d.sourceRepository} · {d.sourceRef}
-              </Fact>
-              <Fact label="Trigger">
-                {humanize(d.trigger)} <small className="muted">requested by {d.requestedBy.name || d.requestedBy.subject}</small>
-              </Fact>
+              {d.trigger === "MANUAL_RECONCILE" ? (
+                <Fact label="GitOps commit">{d.gitopsRevision ? <Copy text={d.gitopsRevision} /> : <span className="muted">—</span>}</Fact>
+              ) : (
+                <>
+                  <Fact label="Commit">
+                    <Copy text={d.sourceRevision} />
+                  </Fact>
+                  <Fact label="Source">
+                    {d.sourceRepository} · {d.sourceRef}
+                  </Fact>
+                </>
+              )}
               <Fact label="Requested">
                 <Time at={d.createdAt} />
               </Fact>
