@@ -352,7 +352,8 @@ export const deployment: DeploymentRef = {
   reconcileStatus: "SUCCEEDED",
   reconciledAt: "2026-11-20T10:02:00Z",
   reconciledImage: `zot-test.example/apps/${appId}:${okRev.slice(0, 12)}@${digest}`,
-  tests: null,
+  updateGitopsStatus: "SUCCEEDED",
+  validation: null,
   failure: null,
   startedAt: "2026-11-20T10:00:00Z",
   completedAt: "2026-11-20T10:02:00Z",
@@ -443,6 +444,35 @@ export const reconcileStep: DeploymentStepDetail = {
       ready: { status: "True", reason: "ReconciliationSucceeded", message: "Applied revision: main@sha1:2222" },
       observedAt: "2026-11-20T10:02:00Z",
     },
+  },
+};
+
+// validateStep is a failed Validate step's page (Decision 0072): Validation
+// #1, its one PipelineRun resolved from G with two of the repository's own
+// Tasks (one failed); no test counts.
+export const validateStep: DeploymentStepDetail = {
+  position: 3,
+  type: "VALIDATE",
+  status: "FAILED",
+  startedAt: "2026-11-20T10:02:00Z",
+  completedAt: "2026-11-20T10:04:00Z",
+  durationSeconds: 120,
+  failure: { reason: "VALIDATION_FAILED", message: "the Validation PipelineRun hello-preflight-validation/validate-preflight-dep-1 failed" },
+  validation: { number: 1 },
+  deploymentId: "dep-1",
+  deploymentNumber: 1,
+  execution: {
+    ...execution(
+      "validate-preflight-dep-1",
+      "FAILED",
+      [
+        taskRun("validate-preflight-dep-1-acceptance-tests", "acceptance-tests", "FAILED", ["checkout", "test"].map((n) => step(n))),
+        taskRun("validate-preflight-dep-1-curl-check", "curl-check", "SUCCEEDED", [step("check")]),
+      ],
+      [],
+    ),
+    pipelineRun: { namespace: "hello-preflight-validation", name: "validate-preflight-dep-1" },
+    refSource: { digest: { sha1: gitopsG }, entryPoint: ".pathops/tekton/pipelines/validate-preflight.yaml" },
   },
 };
 

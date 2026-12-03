@@ -11,7 +11,7 @@ import {
   TaskRunsDetail,
 } from "../components/execution";
 import { Page } from "../components/Page";
-import { Duration, Fact, Facts, Loaded, Status, Time, stepTitle } from "../components/ui";
+import { Duration, Fact, Facts, Loaded, Status, Time, ValidationResult, stepTitle } from "../components/ui";
 import { appPath } from "./BuildPage";
 
 // DeploymentStepPage is one step of a Deployment (Decision 0066), all of
@@ -103,6 +103,21 @@ export function DeploymentStepPage() {
                     )}
                   </Fact>
                 </Facts>
+              </>
+            )}
+            {d.validation && (
+              <>
+                <h2>Validation</h2>
+                <Facts label="Validation">
+                  <Fact label="Validation">#{d.validation.number}</Fact>
+                  <Fact label="Result">
+                    <ValidationResult validation={d} />
+                  </Fact>
+                </Facts>
+                <p className="muted">
+                  The result is the PipelineRun&apos;s: every Task below ran the GitOps repository&apos;s own definitions at the reconciled commit;
+                  PathOps reads no test report.
+                </p>
               </>
             )}
             {!d.execution ? (

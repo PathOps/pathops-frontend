@@ -1,7 +1,6 @@
 // An environment's state (Preflight now, Production later): whether it can be
 // used and reviewed now. It is derived from the read model, never stored, and
-// it is not a Deployment's status: Deployment #5 may be SUCCEEDED while its
-// environment is Unstable (its validations failed).
+// it is not a Deployment's status, though it follows the last one.
 import type { DeploymentRef, Iso } from "./api/types";
 
 export type EnvironmentState = "NOT_DEPLOYED" | "DEPLOYING" | "VALIDATING" | "HEALTHY" | "UNSTABLE";
@@ -12,45 +11,27 @@ export interface EnvironmentStatus {
   since: Iso | null;
 }
 
-// Validations of an environment's current Deployment. The Tenant CP runs none
-// yet (Validation execution is a later milestone): every caller passes
-// NO_VALIDATIONS until it does.
-export type ValidationState =
-  | { configured: false }
-  | { configured: true; status: "RUNNING" | "SUCCEEDED" | "FAILED"; startedAt: Iso; completedAt: Iso | null };
-
-export const NO_VALIDATIONS: ValidationState = { configured: false };
-
 // deriveEnvironmentStatus is the environment's state from its last Deployment
-// (the newest, whatever its status) and the validations of it:
+// (the newest, whatever its status), whose status already includes its
+// Validation when it has one (Decision 0072: Validate is a step of the
+// Deployment):
 //
-//   no Deployment                              Not deployed
-//   the last Deployment in progress            Deploying   (since it started)
-//   the last Deployment failed                 Unstable    (since it ended)
-//   it succeeded, validations running          Validating  (since they started)
-//   it succeeded, validations failed           Unstable    (since they ended)
-//   it succeeded, validations succeeded        Healthy     (since they ended)
-//   it succeeded, no validations configured    Healthy     (since it ended)
-//
-// The last rule is temporary: while no Application has validations, a
-// succeeded Deployment is Healthy. Once Validation execution exists, Healthy
-// needs a succeeded Deployment and succeeded validations.
-export function deriveEnvironmentStatus(
-  last: DeploymentRef | null | undefined,
-  validations: ValidationState = NO_VALIDATIONS,
-): EnvironmentStatus {
+//   no Deployment                                  Not deployed
+//   in progress, reconciled, its Validation runs   Validating  (since the reconciliation ended:
+//                                                              the Validation starts then)
+//   in progress otherwise                          Deploying   (since it started)
+//   failed (its Validation's failure included,     Unstable    (since it ended)
+//   even when Flux applied the commit)
+//   succeeded (validated, when it has a Validation) Healthy    (since it ended)
+export function deriveEnvironmentStatus(last: DeploymentRef | null | undefined): EnvironmentStatus {
   if (!last) return { state: "NOT_DEPLOYED", since: null };
   if (last.status === "FAILED") return { state: "UNSTABLE", since: last.completedAt ?? last.startedAt };
-  if (last.status !== "SUCCEEDED") return { state: "DEPLOYING", since: last.startedAt };
-  if (!validations.configured) return { state: "HEALTHY", since: last.completedAt };
-  switch (validations.status) {
-    case "RUNNING":
-      return { state: "VALIDATING", since: validations.startedAt };
-    case "FAILED":
-      return { state: "UNSTABLE", since: validations.completedAt ?? validations.startedAt };
-    case "SUCCEEDED":
-      return { state: "HEALTHY", since: validations.completedAt ?? last.completedAt };
+  if (last.status === "SUCCEEDED") return { state: "HEALTHY", since: last.completedAt };
+  const v = last.validation?.status;
+  if (v === "RUNNING" || (v === "PENDING" && last.reconcileStatus === "SUCCEEDED")) {
+    return { state: "VALIDATING", since: last.reconciledAt ?? last.startedAt };
   }
+  return { state: "DEPLOYING", since: last.startedAt };
 }
 
 // The environments in the order the UI names them.

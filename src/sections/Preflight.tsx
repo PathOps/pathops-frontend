@@ -1,5 +1,19 @@
 import type { EnvironmentSummary } from "../api/types";
-import { Ago, Copy, DeploymentLink, ExternalLink, Fact, Facts, Head12, Revision, RunLink, Short, Status, operationName } from "../components/ui";
+import {
+  Ago,
+  Copy,
+  DeploymentLink,
+  ExternalLink,
+  Fact,
+  Facts,
+  Head12,
+  Revision,
+  RunLink,
+  Short,
+  Status,
+  ValidationResult,
+  operationName,
+} from "../components/ui";
 import { deriveEnvironmentStatus } from "../environment";
 
 // Preflight: how the environment is now, not how it was deployed (that is
@@ -17,8 +31,10 @@ import { deriveEnvironmentStatus } from "../environment";
 //                     none, and not an observation of the running Pods
 //   Reconciled commit the GitOps commit of that reconciliation, its Delivery
 //                     and when it ended
-//   Tests             its validations: none run yet (Validation execution is a
-//                     later milestone), so "Not configured", never a count
+//   Validation        the last Deployment's Validation (Decision 0072): Passed,
+//                     Failed, Running, Pending, Cancelled, "Not configured"
+//                     without one; never a count. A failed one leaves the
+//                     reconciled image above as it is: Flux applied it
 //   Default Route     the default Route's Preflight hostname, a link to the
 //                     deployed app (Decision 0067)
 export function Preflight({ appId, env }: { appId: string; env: EnvironmentSummary }) {
@@ -70,8 +86,15 @@ export function Preflight({ appId, env }: { appId: string; env: EnvironmentSumma
         <Fact label="Last reconciled">
           <Ago at={current?.reconciledAt} relative />
         </Fact>
-        <Fact label="Tests">
-          <span className="muted">Not configured</span>
+        <Fact label="Validation">
+          {last?.validation ? (
+            <>
+              <ValidationResult validation={last.validation} /> — Deployment{" "}
+              <DeploymentLink appId={appId} id={last.id} number={last.number} />
+            </>
+          ) : (
+            <span className="muted">{last ? "Not configured" : "—"}</span>
+          )}
         </Fact>
         {env.route && (
           <Fact label="Default Route">
@@ -87,6 +110,9 @@ export function Preflight({ appId, env }: { appId: string; env: EnvironmentSumma
             {" "}
             Deployment #{later.number} did not reconcile successfully ({later.status.toLowerCase()}): what runs now may differ.
           </>
+        )}
+        {last && !later && last.validation?.status === "FAILED" && (
+          <> Its Validation failed: Flux applied the commit all the same (nothing is rolled back).</>
         )}
       </p>
     </>

@@ -41,6 +41,24 @@ export function Status({ status, label }: { status: string | undefined; label?: 
   );
 }
 
+// ValidationResult is a Deployment's Validation (Decision 0072) from its
+// VALIDATE step's status: Passed, Failed, Running, Pending or Cancelled; a
+// dash when the Deployment has no Validation in its plan or it was skipped.
+// No test counts: the PipelineRun's result is the whole verdict.
+export function ValidationResult({ validation }: { validation: { status: string } | null | undefined }) {
+  const labels: Record<string, string> = { SUCCEEDED: "Passed", FAILED: "Failed", RUNNING: "Running", PENDING: "Pending", CANCELLED: "Cancelled" };
+  const label = validation ? labels[validation.status] : undefined;
+  if (!validation || !label) return <span className="muted">—</span>;
+  return <Status status={validation.status} label={label} />;
+}
+
+// StepStatus is a Deployment's step status, a dash when its plan has no such
+// step (a reconciliation has no Update GitOps) or it was skipped.
+export function StepStatus({ status }: { status: string | undefined }) {
+  if (!status || status === "SKIPPED") return <span className="muted">—</span>;
+  return <Status status={status} />;
+}
+
 // EnvironmentLabel is an environment (PREFLIGHT, PRODUCTION) as plain words,
 // the same wherever one is shown: color is for statuses.
 export function EnvironmentLabel({ environment }: { environment: string }) {

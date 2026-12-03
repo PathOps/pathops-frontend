@@ -228,10 +228,12 @@ describe("Live updates", () => {
     expect(count(api, `${app}/deployments`)).toBe(before);
     t[`${app}/deployments`] = { deployments: [f.deployment], previousCursor: null, nextCursor: null };
     act(() => c.send(ev("DELIVERY_CHANGED", f.appId, "run-ok")));
-    expect(await within(list).findByText("Succeeded")).toBeInTheDocument();
+    // The Deployment's own status (its steps' columns follow it).
+    const status = () => within(list).getAllByRole("row")[1].querySelectorAll("td")[4];
+    await waitFor(() => expect(status()).toHaveTextContent(/^Succeeded$/));
     t[`${app}/deployments`] = { deployments: [{ ...f.deployment, status: "FAILED" }], previousCursor: null, nextCursor: null };
     act(() => c.send(ev("DELIVERY_CHANGED", f.appId, "run-ok")));
-    expect(await within(list).findByText("Failed")).toBeInTheDocument();
+    await waitFor(() => expect(status()).toHaveTextContent(/^Failed$/));
     expect(screen.queryByRole("button", { name: "Refresh" })).not.toBeInTheDocument();
   });
 

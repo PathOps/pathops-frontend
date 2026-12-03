@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { DeploymentRef } from "./api/types";
-import { deriveEnvironmentStatus, imageEnvironments, NO_VALIDATIONS } from "./environment";
+import { deriveEnvironmentStatus, imageEnvironments } from "./environment";
 import * as f from "./test/fixtures";
 
 const A = "sha256:" + "a".repeat(64);
@@ -22,26 +22,32 @@ describe("deriveEnvironmentStatus", () => {
     expect(deriveEnvironmentStatus(dep({ status: "FAILED" }))).toEqual({ state: "UNSTABLE", since: f.deployment.completedAt });
   });
 
-  // The temporary rule: no Application has validations yet, so a succeeded
-  // Deployment is Healthy. With Validation execution, Healthy also needs
-  // succeeded validations (the cases below).
-  it("Healthy when the last Deployment succeeded and no validations are configured, since it ended", () => {
+  it("Healthy when the last Deployment succeeded, since it ended (validated, when it has a Validation)", () => {
     expect(deriveEnvironmentStatus(dep({}))).toEqual({ state: "HEALTHY", since: f.deployment.completedAt });
-    expect(deriveEnvironmentStatus(dep({}), NO_VALIDATIONS)).toEqual({ state: "HEALTHY", since: f.deployment.completedAt });
+    expect(deriveEnvironmentStatus(dep({ validation: { status: "SUCCEEDED", number: 1 } }))).toEqual({
+      state: "HEALTHY",
+      since: f.deployment.completedAt,
+    });
   });
 
-  it("with validations: Validating while they run, Unstable when they fail, Healthy when they succeed", () => {
-    const v = { configured: true as const, startedAt: "2026-11-20T10:03:00Z", completedAt: "2026-11-20T10:05:00Z" };
-    expect(deriveEnvironmentStatus(dep({}), { ...v, status: "RUNNING", completedAt: null })).toEqual({ state: "VALIDATING", since: v.startedAt });
-    expect(deriveEnvironmentStatus(dep({}), { ...v, status: "FAILED" })).toEqual({ state: "UNSTABLE", since: v.completedAt });
-    expect(deriveEnvironmentStatus(dep({}), { ...v, status: "SUCCEEDED" })).toEqual({ state: "HEALTHY", since: v.completedAt });
+  // Decision 0072: Validate is a step of the Deployment, whose status includes it.
+  it("Validating while its Validation runs, since the reconciliation ended (the Validation starts then)", () => {
+    const running = { status: "IN_PROGRESS", completedAt: null, reconcileStatus: "SUCCEEDED" };
+    expect(deriveEnvironmentStatus(dep({ ...running, validation: { status: "RUNNING", number: 1 } }))).toEqual({
+      state: "VALIDATING",
+      since: f.deployment.reconciledAt,
+    });
+    expect(deriveEnvironmentStatus(dep({ ...running, validation: { status: "PENDING", number: 1 } })).state).toBe("VALIDATING");
+    // Not reconciled yet: still deploying, its Validation pending.
+    expect(
+      deriveEnvironmentStatus(dep({ status: "IN_PROGRESS", completedAt: null, reconcileStatus: "RUNNING", validation: { status: "PENDING", number: null } })),
+    ).toEqual({ state: "DEPLOYING", since: f.deployment.startedAt });
   });
 
-  it("is the environment's state, not the Deployment's status: a succeeded Deployment may leave it Unstable", () => {
-    const d = dep({ status: "SUCCEEDED" });
-    const s = deriveEnvironmentStatus(d, { configured: true, status: "FAILED", startedAt: d.completedAt!, completedAt: d.completedAt });
-    expect(d.status).toBe("SUCCEEDED");
-    expect(s.state).toBe("UNSTABLE");
+  it("Unstable when its Validation failed, though Flux applied the commit (no rollback)", () => {
+    const d = dep({ status: "FAILED", reconcileStatus: "SUCCEEDED", validation: { status: "FAILED", number: 1 } });
+    expect(deriveEnvironmentStatus(d)).toEqual({ state: "UNSTABLE", since: f.deployment.completedAt });
+    expect(d.reconciledImage).toBeTruthy();
   });
 
   it("a deployment the environment does not know as terminal is still deploying", () => {

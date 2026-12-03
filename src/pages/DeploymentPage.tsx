@@ -16,6 +16,7 @@ import {
   Short,
   Status,
   Time,
+  ValidationResult,
   operationName,
   stepTitle,
 } from "../components/ui";
@@ -28,8 +29,8 @@ export function stepPath(appId: string, deploymentId: string, type: string): str
 }
 
 // Steps are a Deployment's own steps in order, those of its plan only: a
-// delivery's Update GitOps and Reconcile, a reconciliation's Reconcile
-// (Validate later). # is the step's position, a link to its page (as # links
+// delivery's Update GitOps, Reconcile and Validate, a reconciliation's
+// Reconcile and Validate (Validate when the Application has a Validation). # is the step's position, a link to its page (as # links
 // a Build, a Delivery or a Deployment elsewhere; never the name).
 function Steps({ appId, d }: { appId: string; d: DeploymentDetail }) {
   return (
@@ -123,7 +124,9 @@ export function DeploymentPage() {
                   <span className="muted">{d.reconcileStatus === "SUCCEEDED" ? "Not available" : "not reconciled"}</span>
                 )}
               </Fact>
-              <Fact label="Tests">{d.tests ? `${d.tests.passed}/${d.tests.total}` : <span className="muted">—</span>}</Fact>
+              <Fact label="Validation">
+                <ValidationResult validation={d.validation} />
+              </Fact>
               <Fact label="Delivery">
                 <RunLink appId={appId} id={d.deliveryRunId} number={d.deliveryNumber} />
               </Fact>

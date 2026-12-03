@@ -24,6 +24,7 @@ import {
   Loaded,
   Status,
   Time,
+  ValidationResult,
   operationName,
   seconds,
   stepTitle,
@@ -298,12 +299,12 @@ function DeployBranch({ appId, runId, runStatus, s }: { appId: string; runId: st
           table={
             <Row
               label="Deployment"
-              head={["Deployment", "Environment", "Status", "Tests"]}
+              head={["Deployment", "Environment", "Status", "Validation"]}
               cells={[
                 <DeploymentLink appId={appId} id={s.deployment.id} number={s.deployment.number} />,
                 <EnvironmentLabel environment={s.deployment.environment} />,
                 <Status status={s.deployment.status} />,
-                dep.data?.tests ? `${dep.data.tests.passed}/${dep.data.tests.total}` : <span className="muted">—</span>,
+                <ValidationResult validation={dep.data?.validation} />,
               ]}
             />
           }

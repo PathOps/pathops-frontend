@@ -9,7 +9,9 @@ import {
   Pager,
   RunLink,
   Status,
+  StepStatus,
   Time,
+  ValidationResult,
   operationName,
   usePageCursor,
   withCursor,
@@ -20,7 +22,9 @@ import { applicationList } from "../live/topics";
 // §12). Live like Builds: a Deployment's change is its delivery run's
 // (DELIVERY_CHANGED); the newest page also shows new ones, an older page only
 // its own rows' changes. # links the Deployment's page. Status is the
-// Deployment's own (In progress, Succeeded, Failed), never its environment's.
+// Deployment's own (In progress, Succeeded, Failed), never its environment's;
+// Update GitOps, Reconcile and Validation are its steps' (Decision 0072: a
+// Validation can fail after a successful Reconcile).
 export function Deployments({ appId }: { appId: string }) {
   const cursor = usePageCursor();
   const r: Resource<Paged & { deployments: DeploymentRef[] }> = useResource(
@@ -48,7 +52,9 @@ export function Deployments({ appId }: { appId: string }) {
                   <th>GitOps commit</th>
                   <th>Environment</th>
                   <th>Status</th>
-                  <th>Tests</th>
+                  <th>Update GitOps</th>
+                  <th>Reconcile</th>
+                  <th>Validation</th>
                   <th>Started</th>
                   <th>Duration</th>
                   <th>Delivery</th>
@@ -68,7 +74,15 @@ export function Deployments({ appId }: { appId: string }) {
                     <td>
                       <Status status={x.status} />
                     </td>
-                    <td>{x.tests ? `${x.tests.passed}/${x.tests.total}` : <span className="muted">—</span>}</td>
+                    <td>
+                      <StepStatus status={x.updateGitopsStatus} />
+                    </td>
+                    <td>
+                      <StepStatus status={x.reconcileStatus} />
+                    </td>
+                    <td>
+                      <ValidationResult validation={x.validation} />
+                    </td>
                     <td>
                       <Time at={x.startedAt} />
                     </td>

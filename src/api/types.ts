@@ -48,8 +48,11 @@ export interface Failure {
 // sourceRevision ""). targetRevision is the GitOps commit its
 // reconciliation targets; reconciledImage the image app that commit
 // declares, set only once that reconciliation succeeded and only when it
-// could be read: what Flux was asked to run, not what Pods run. tests is
-// its Validation's (null: none yet).
+// could be read: what Flux was asked to run, not what Pods run.
+// updateGitopsStatus and reconcileStatus are its steps' statuses (absent:
+// not in its plan); validation its Validation (Decision 0072): its VALIDATE
+// step's status and #N (null until it starts), null when its plan has no
+// Validation. Tekton's result is the whole verdict: no test counts.
 export interface DeploymentRef {
   id: string;
   number: number;
@@ -67,7 +70,8 @@ export interface DeploymentRef {
   reconcileStatus?: string;
   reconciledAt: Iso | null;
   reconciledImage?: string;
-  tests: { passed: number; total: number } | null;
+  updateGitopsStatus?: string;
+  validation: { status: string; number: number | null } | null;
   failure: Failure | null;
   startedAt: Iso;
   completedAt: Iso | null;
@@ -138,6 +142,8 @@ export interface DeploymentStep {
   gitopsUpdate?: GitOpsUpdate;
   // number is its #N within the Application (its own sequence).
   reconciliation?: { number: number; targetRevision: string; imageReference?: string };
+  // number is its #N within the Application (Decision 0072).
+  validation?: { number: number };
   execution: ExecutionSummary | null;
 }
 

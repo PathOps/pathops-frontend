@@ -892,7 +892,7 @@ describe("Preflight (Decision 0064)", () => {
     [`${app}/overview`]: { ...(withPreflight[`${app}/overview`] as object), preflight },
   });
 
-  it("answers how the environment is now: Status, its last Deployment, the last successfully reconciled image and commit, Tests", async () => {
+  it("answers how the environment is now: Status, its last Deployment, the last successfully reconciled image and commit, Validation", async () => {
     const at = new Date(Date.now() - 2 * 60_000 - 5000).toISOString();
     // The image reconciled is the GitOps commit's, not the Build's (Decision 0071).
     const reconciled = "registry.example.org/team/web:1.4@sha256:" + "e".repeat(64);
@@ -906,7 +906,7 @@ describe("Preflight (Decision 0064)", () => {
       "Last successfully reconciled image",
       "Reconciled commit",
       "Last reconciled",
-      "Tests",
+      "Validation",
     ]);
     expect(within(facts).getByText("Healthy")).toHaveClass("status-ok");
     expect(within(facts).getByText(dep.head12)).toHaveAttribute("title", dep.sourceRevision);
@@ -958,7 +958,8 @@ describe("Preflight (Decision 0064)", () => {
       expect(link).toHaveAttribute("target", "_blank");
       // The last Deployment is the one the state is about.
       if (state === "Deploying") expect(within(facts).getByText("bbbbbbbbbbbb")).toBeInTheDocument();
-      if (state === "Not deployed") expect(within(facts).getAllByText("—")).toHaveLength(4);
+      // Not deployed: no Deployment, image, commit, last reconciliation or Validation.
+      if (state === "Not deployed") expect(within(facts).getAllByText("—")).toHaveLength(5);
       unmount();
     }
   });
@@ -1058,7 +1059,7 @@ describe("Deployments", () => {
   };
   const rows = (region: HTMLElement) => within(region).getAllByRole("row").slice(1);
 
-  it("lists Deployments newest first: # Operation, GitOps commit, Environment, Status, Tests, Started, Duration, Delivery", async () => {
+  it("lists Deployments newest first: # Operation, GitOps commit, Environment, Status, Update GitOps, Reconcile, Validation, Started, Duration, Delivery", async () => {
     const api = fakeApi({ ...all, [`${app}/deployments`]: { deployments: [failed, f.deployment], nextCursor: null, previousCursor: null } });
     renderAt(`/applications/${f.appId}/deployments`, api);
     const list = await screen.findByRole("region", { name: "Deployments" });
@@ -1069,14 +1070,18 @@ describe("Deployments", () => {
       "GitOps commit",
       "Environment",
       "Status",
-      "Tests",
+      "Update GitOps",
+      "Reconcile",
+      "Validation",
       "Started",
       "Duration",
       "Delivery",
     ]);
     const [first, second] = rows(list);
-    // No Validation yet: Tests is —.
-    expect(within(first).getAllByRole("cell")[5]).toHaveTextContent(/^—$/);
+    // Without a Validation in its plan: —, never a count.
+    expect(within(first).getAllByRole("cell")[7]).toHaveTextContent(/^—$/);
+    expect(within(second).getAllByRole("cell")[5]).toHaveTextContent(/^Succeeded$/);
+    expect(within(second).getAllByRole("cell")[6]).toHaveTextContent(/^Succeeded$/);
     expect(within(first).getAllByRole("cell")[1]).toHaveTextContent(/^Deliver$/);
     // As the Tenant CP orders them: #2 (the newest) first.
     expect(within(first).getAllByRole("cell")[0]).toHaveTextContent(/^#2$/);
@@ -1087,23 +1092,58 @@ describe("Deployments", () => {
       `/applications/${f.appId}/deployments/dep-2`,
     );
     // The failed one.
-    expect(within(first).getByText("Failed")).toHaveClass("status-error");
+    expect(within(within(first).getAllByRole("cell")[4]).getByText("Failed")).toHaveClass("status-error");
     expect(within(first).getByText("bbbbbbbbbbbb")).toHaveAttribute("title", failed.targetRevision);
     // The environment is plain words: color is for the status.
     expect(within(first).getByText("Preflight").className).toBe("");
-    expect(within(within(first).getAllByRole("cell")[8]).getByRole("link", { name: "#2" })).toHaveAttribute(
+    expect(within(within(first).getAllByRole("cell")[10]).getByRole("link", { name: "#2" })).toHaveAttribute(
       "href",
       `/applications/${f.appId}/deliveries/run-bad`,
     );
-    expect(within(first).getAllByRole("cell")[7]).toHaveTextContent("5m 00s");
+    expect(within(first).getAllByRole("cell")[9]).toHaveTextContent("5m 00s");
     // The succeeded one: its GitOps commit (12 characters), its delivery.
-    expect(within(second).getByText("Succeeded")).toHaveClass("status-ok");
+    expect(within(within(second).getAllByRole("cell")[4]).getByText("Succeeded")).toHaveClass("status-ok");
     expect(within(second).getByText(f.gitopsG.slice(0, 12))).toHaveAttribute("title", f.gitopsG);
-    expect(within(within(second).getAllByRole("cell")[8]).getByRole("link", { name: "#1" })).toHaveAttribute(
+    expect(within(within(second).getAllByRole("cell")[10]).getByRole("link", { name: "#1" })).toHaveAttribute(
       "href",
       `/applications/${f.appId}/deliveries/run-ok`,
     );
     expect(screen.queryByRole("button", { name: "Refresh" })).not.toBeInTheDocument();
+  });
+
+  // Decision 0072: the Validation is the Deployment's VALIDATE step, a result
+  // without counts; a reconciliation has no Update GitOps.
+  it("shows Update GitOps, Reconcile and Validation: Reconcile succeeded and Validation failed; Passed, Running, Cancelled", async () => {
+    const validated = (n: number, status: string, over: object = {}) => ({
+      ...f.deployment,
+      id: `dep-${n}`,
+      number: n,
+      deliveryRunId: `run-${n}`,
+      deliveryNumber: n,
+      validation: { status, number: n },
+      ...over,
+    });
+    const list5 = [
+      validated(5, "CANCELLED", { status: "CANCELLED" }),
+      validated(4, "RUNNING", { status: "IN_PROGRESS", completedAt: null }),
+      validated(3, "FAILED", { status: "FAILED" }),
+      validated(2, "SUCCEEDED", { trigger: "MANUAL_RECONCILE", updateGitopsStatus: undefined }),
+    ];
+    renderAt(
+      `/applications/${f.appId}/deployments`,
+      fakeApi({ ...all, [`${app}/deployments`]: { deployments: list5, nextCursor: null, previousCursor: null } }),
+    );
+    const list = await screen.findByRole("region", { name: "Deployments" });
+    await waitFor(() => expect(rows(list)).toHaveLength(4));
+    const cells = (r: HTMLElement) => within(r).getAllByRole("cell").map((c) => c.textContent);
+    const [cancelled, running, failedV, passed] = rows(list);
+    expect(cells(cancelled).slice(4, 8)).toEqual(["Cancelled", "Succeeded", "Succeeded", "Cancelled"]);
+    expect(cells(running).slice(4, 8)).toEqual(["In progress", "Succeeded", "Succeeded", "Running"]);
+    expect(cells(failedV).slice(4, 8)).toEqual(["Failed", "Succeeded", "Succeeded", "Failed"]);
+    expect(cells(passed).slice(4, 8)).toEqual(["Succeeded", "—", "Succeeded", "Passed"]);
+    expect(within(passed).getByText("Passed")).toHaveClass("status-ok");
+    expect(within(failedV).getAllByText("Failed")[1]).toHaveClass("status-error");
+    expect(list).not.toHaveTextContent("/");
   });
 
   it("is a tab between Delivery and Images (no Validations tab); empty, it says so", async () => {
@@ -1212,7 +1252,7 @@ describe("Deployment page", () => {
       ),
     });
 
-  it("opens from # in Deployments: its facts, Tests —, and its steps Update GitOps and Reconcile", async () => {
+  it("opens from # in Deployments: its facts, Validation —, and its steps Update GitOps and Reconcile", async () => {
     renderAt(`/applications/${f.appId}/deployments`, api());
     const list = await screen.findByRole("region", { name: "Deployments" });
     await waitFor(() => expect(within(list).getAllByRole("row")).toHaveLength(2));
@@ -1227,7 +1267,7 @@ describe("Deployment page", () => {
       "Commit",
       "Built image",
       "Reconciled image",
-      "Tests",
+      "Validation",
       "Delivery",
       "Started",
       "Duration",
@@ -1236,7 +1276,7 @@ describe("Deployment page", () => {
     expect(within(facts).getByRole("row", { name: /^Operation/ })).toHaveTextContent("Deliver");
     expect(within(facts).getByText("Preflight")).toBeInTheDocument();
     expect(within(facts).getByText("Succeeded")).toHaveClass("status-ok");
-    expect(within(facts).getByRole("row", { name: /^Tests/ })).toHaveTextContent(/^Tests—$/);
+    expect(within(facts).getByRole("row", { name: /^Validation/ })).toHaveTextContent(/^Validation—$/);
     expect(within(facts).getAllByRole("link").map((l) => l.getAttribute("href"))).toEqual([
       `/applications/${f.appId}/builds/build-ok`,
       `/applications/${f.appId}/deliveries/run-ok`,
@@ -1304,6 +1344,25 @@ describe("Deployment page", () => {
     await userEvent.click(within(tasks).getAllByRole("button", { name: "View log" })[0]);
     expect(await within(tasks).findByRole("log", { name: "Log of push" })).toHaveTextContent("pushed " + f.gitopsG);
     expect(screen.getByRole("link", { name: "#1" })).toHaveAttribute("href", `/applications/${f.appId}/deployments/dep-1`);
+  });
+
+  it("Validate: its Validation #N and result, its one PipelineRun resolved from the reconciled commit and every TaskRun of it", async () => {
+    renderAt(
+      `/applications/${f.appId}/deployments/dep-1/steps/VALIDATE`,
+      fakeApi({ ...all, [`${app}/deployments/dep-1/steps/VALIDATE`]: f.validateStep }),
+    );
+    expect(await screen.findByRole("heading", { level: 1, name: "Validate — Deployment #1" })).toBeInTheDocument();
+    const v = screen.getByRole("table", { name: "Validation" });
+    expect(within(v).getByRole("row", { name: /^Validation/ })).toHaveTextContent("#1");
+    expect(within(v).getByRole("row", { name: /^Result/ })).toHaveTextContent(/^ResultFailed$/);
+    expect(screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent)).toEqual(["Validation", "Execution", "PipelineRun", "TaskRuns"]);
+    const pr = screen.getByRole("table", { name: "PipelineRun" });
+    expect(pr).toHaveTextContent("hello-preflight-validation/validate-preflight-dep-1");
+    expect(within(within(pr).getByRole("row", { name: /^Resolved from/ })).getByTitle(f.gitopsG)).toBeInTheDocument();
+    const tasks = screen.getByRole("region", { name: "TaskRuns" });
+    expect(tasks).toHaveTextContent("acceptance-tests");
+    expect(tasks).toHaveTextContent("curl-check");
+    expect(screen.getByRole("main")).not.toHaveTextContent(/passed|\d+\/\d+ tests/i);
   });
 
   it("Reconcile: Target, Execution, Flux, then GitRepository and Kustomization each its own key/value table", async () => {
