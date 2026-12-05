@@ -50,6 +50,12 @@ describe("deriveEnvironmentStatus", () => {
     expect(d.reconciledImage).toBeTruthy();
   });
 
+  it("Unstable when the last Deployment was cancelled, since it ended (during its Validation too: never Deploying)", () => {
+    expect(deriveEnvironmentStatus(dep({ status: "CANCELLED" }))).toEqual({ state: "UNSTABLE", since: f.deployment.completedAt });
+    const d = dep({ status: "CANCELLED", reconcileStatus: "SUCCEEDED", validation: { status: "CANCELLED", number: 1 } });
+    expect(deriveEnvironmentStatus(d)).toEqual({ state: "UNSTABLE", since: f.deployment.completedAt });
+  });
+
   it("a deployment the environment does not know as terminal is still deploying", () => {
     expect(deriveEnvironmentStatus(dep({ status: "PENDING", completedAt: null })).state).toBe("DEPLOYING");
   });

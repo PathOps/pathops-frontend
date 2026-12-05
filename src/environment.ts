@@ -21,11 +21,13 @@ export interface EnvironmentStatus {
 //                                                              the Validation starts then)
 //   in progress otherwise                          Deploying   (since it started)
 //   failed (its Validation's failure included,     Unstable    (since it ended)
-//   even when Flux applied the commit)
+//   even when Flux applied the commit), or
+//   cancelled (what runs may be neither the last
+//   success nor validated)
 //   succeeded (validated, when it has a Validation) Healthy    (since it ended)
 export function deriveEnvironmentStatus(last: DeploymentRef | null | undefined): EnvironmentStatus {
   if (!last) return { state: "NOT_DEPLOYED", since: null };
-  if (last.status === "FAILED") return { state: "UNSTABLE", since: last.completedAt ?? last.startedAt };
+  if (last.status === "FAILED" || last.status === "CANCELLED") return { state: "UNSTABLE", since: last.completedAt ?? last.startedAt };
   if (last.status === "SUCCEEDED") return { state: "HEALTHY", since: last.completedAt };
   const v = last.validation?.status;
   if (v === "RUNNING" || (v === "PENDING" && last.reconcileStatus === "SUCCEEDED")) {

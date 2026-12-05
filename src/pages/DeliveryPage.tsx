@@ -205,7 +205,7 @@ function BuildBranch({ appId, runStatus, s }: { appId: string; runStatus: string
   const id = `s${s.position}`;
   const d = b.data;
   return (
-    <Node id={id} label={stepTitle(s.type)} table={<StepRow s={s} />} note={s.failure && <FailureText failure={s.failure} />} defaultOpen={rootOpen(runStatus, s)}>
+    <Node id={id} label={stepTitle(s.type)} table={<StepRow s={s} />} defaultOpen={rootOpen(runStatus, s)}>
       {s.build && (
         <Node
           id={`${id}/build`}
@@ -250,7 +250,7 @@ function ChildBranch({ appId, runId, parent, deploymentId, s }: { appId: string;
   const d = r.data;
   const to = started ? stepPath(appId, deploymentId!, s.type) : undefined;
   return (
-    <Node id={id} label={stepTitle(s.type)} table={<StepRow s={s} to={to} />} note={s.failure && <FailureText failure={s.failure} />} defaultOpen={childOpen(s)}>
+    <Node id={id} label={stepTitle(s.type)} table={<StepRow s={s} to={to} />} defaultOpen={childOpen(s)}>
       {d?.gitopsUpdate && (
         <Node
           id={`${id}/update`}
@@ -291,7 +291,7 @@ function DeployBranch({ appId, runId, runStatus, s }: { appId: string; runId: st
   });
   const id = `s${s.position}`;
   return (
-    <Node id={id} label={stepTitle(s.type)} table={<StepRow s={s} />} note={s.failure && <FailureText failure={s.failure} />} defaultOpen={rootOpen(runStatus, s)}>
+    <Node id={id} label={stepTitle(s.type)} table={<StepRow s={s} />} defaultOpen={rootOpen(runStatus, s)}>
       {s.deployment && (
         <Node
           id={`${id}/deployment`}
@@ -331,7 +331,7 @@ export function DeliveryTree({ appId, run }: { appId: string; run: DeliveryDetai
           ) : s.deployment || s.steps ? (
             <DeployBranch key={s.type} appId={appId} runId={run.id} runStatus={run.status} s={s} />
           ) : (
-            <Node key={s.type} id={`s${s.position}`} label={stepTitle(s.type)} table={<StepRow s={s} />} note={s.failure && <FailureText failure={s.failure} />} />
+            <Node key={s.type} id={`s${s.position}`} label={stepTitle(s.type)} table={<StepRow s={s} />} />
           ),
         )}
     </Tree>

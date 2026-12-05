@@ -303,7 +303,8 @@ describe("Delivery run", () => {
     expect(children(child(deploy, "Update GitOps"))).toHaveLength(0);
     const reconcile = child(deploy, "Reconcile");
     await waitFor(() => expect(names(reconcile)).toEqual(["Target", "Execution Flux"]));
-    expect(reconcile).toHaveTextContent("Flux reconciliation failed: Ready=False");
+    // The error is the Delivery's (its Error fact), not repeated on its steps.
+    expect(reconcile).not.toHaveTextContent("Flux reconciliation failed");
   });
 
   it("a failed build opens Build Application", async () => {
@@ -312,7 +313,9 @@ describe("Delivery run", () => {
     const t = await tree();
     const build = top(t, "Build Application");
     await waitFor(() => expect(names(build)).toEqual(["Build #2", "Execution Tekton"]));
-    expect(build).toHaveTextContent("Build failed: the PipelineRun manual-web-build/build-b failed (Failed)");
+    // The error once, the Delivery's Error fact: not repeated on its steps.
+    expect(build).not.toHaveTextContent("Build failed");
+    expect(screen.getAllByText(/Build failed: the PipelineRun manual-web-build\/build-b failed/)).toHaveLength(1);
     expect(within(build).getAllByRole("table", { name: "Execution Tekton" })[0]).toHaveTextContent("Failed");
     expect(screen.getByText("No image: the build did not produce one.")).toBeInTheDocument();
   });
