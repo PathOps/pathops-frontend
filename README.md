@@ -126,6 +126,37 @@ of the list shows its control disabled, a list of one page none.
   again opens all of it. Live updates keep what a person opened or closed
   (nothing stored: a reload starts again). An Execution's row is `Executor |
   Status | Duration` (and its reason when it failed).
+- **Delivery Timeline**: a Delivery run's second tab, **Timeline**
+  (`?tab=timeline`; **Steps**, the tree, stays the default). A waterfall on
+  one time axis of the Delivery, its steps (walked as the Tenant CP returns
+  them: no step type is special, a Production step draws like Preflight's),
+  each leaf step's Execution and, for Tekton, its PipelineRun, TaskRuns and
+  Steps. It reads what the Steps tab reads (the run, each Build, each
+  Deployment step), live the same way; nothing is stored or added to the
+  Tenant CP. Every bar is a recorded timestamp pair: a Tekton Execution
+  from when PathOps created it to its recorded end, its PipelineRun Tekton's
+  own start and end (whole seconds, as Tekton reports them), a Flux
+  Execution its start and end (Flux reports no intervals below it). A node
+  without a recorded start or end has no bar (its start only, when known);
+  pending and skipped ones say so; only while the Delivery runs does a
+  running node run on to now. A status is in a bar's pattern and mark
+  (`✕` failed, `⊘` cancelled, `…` running) as well as its color; each leaf
+  step has its color, shared by what is below it. The Build and the
+  Deployment are links on their steps' rows, not nodes. Opens at the
+  Delivery, its steps and a Deployment's steps; **Expand all** reaches the
+  Tekton Steps; what is open and selected survives live updates.
+  **Duration breakdown**: the Delivery's elapsed time split over its leaf
+  steps (never a composite step with its children, never an Execution's
+  own nodes) as a stacked bar and a table. Selecting a row breaks down that
+  node's elapsed time over its children the same way. Each instant counts
+  once: for the one child active then, for the children active together
+  (`Concurrent: a + b`), or for none (`Unattributed`); the parts sum to
+  the elapsed time. Alongside: children covered (the union of their
+  intervals), combined duration (the sum of theirs: above elapsed when they
+  overlap) and any of their time recorded outside the node's interval (not
+  counted). When a child ran without a recorded start or end the breakdown
+  is **Partial** and the time no child accounts for is "Not attributable",
+  never placed. No cause is given for a gap.
 - **Deployment**: `Deployment #N`: environment, status (and its error),
   commit, image (its digest, a copy of the reference and the Build that
   produced it), Tests (`—`), delivery, start, duration and GitOps commit (G);

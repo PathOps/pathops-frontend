@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useParams, useSearchParams } from "react-router-dom";
 import type {
   BuildDetail,
   DeliveryDetail,
@@ -30,6 +30,7 @@ import {
   stepTitle,
 } from "../components/ui";
 import { resource } from "../live/topics";
+import { DeliveryTimeline } from "../timeline/Timeline";
 import { AppCrumbs, appPath } from "./BuildPage";
 import { stepPath } from "./DeploymentPage";
 
@@ -362,11 +363,30 @@ function Output({ d }: { d: DeliveryDetail }) {
   return <p className="muted">No image.</p>;
 }
 
+// DeliveryTabs are the page's two views of the run: Steps (the tree, by
+// default) and Timeline (?tab=timeline, so it can be linked and Back
+// returns to Steps).
+function DeliveryTabs({ tab }: { tab: string }) {
+  return (
+    <nav className="tabs" aria-label="Delivery views">
+      <Link to={{ search: "" }} className={tab === "steps" ? "active" : ""} aria-current={tab === "steps" ? "page" : undefined}>
+        Steps
+      </Link>
+      <Link to={{ search: "?tab=timeline" }} className={tab === "timeline" ? "active" : ""} aria-current={tab === "timeline" ? "page" : undefined}>
+        Timeline
+      </Link>
+    </nav>
+  );
+}
+
 // DeliveryPage is one DeliveryRun (by id or number): one immutable delivery
-// attempt of one push, as a tree. Live: its run's invalidations; read again
-// every few seconds while it runs.
+// attempt of one push, as a tree (Steps) or on a time axis (Timeline).
+// Live: its run's invalidations; read again every few seconds while it
+// runs.
 export function DeliveryPage() {
   const { appId = "", runId = "" } = useParams();
+  const [params] = useSearchParams();
+  const tab = params.get("tab") === "timeline" ? "timeline" : "steps";
   const r: Resource<DeliveryDetail> = useResource(appPath(appId, `/deliveries/${encodeURIComponent(runId)}`), {
     live: (e) => resource("DELIVERY_CHANGED", r.data?.id ?? runId)(e),
     pollWhile: (d) => running(d.status),
@@ -425,10 +445,17 @@ export function DeliveryPage() {
                 <Duration seconds={d.durationSeconds} />
               </Fact>
             </Facts>
-            <h2>Steps</h2>
-            <DeliveryTree appId={appId} run={d} />
-            <h2>Image</h2>
-            <Output d={d} />
+            <DeliveryTabs tab={tab} />
+            {tab === "timeline" ? (
+              <DeliveryTimeline appId={appId} run={d} />
+            ) : (
+              <>
+                <h2>Steps</h2>
+                <DeliveryTree appId={appId} run={d} />
+                <h2>Image</h2>
+                <Output d={d} />
+              </>
+            )}
           </>
         )}
       </Loaded>
